@@ -268,10 +268,9 @@ public class XaviApp{
         Bilhete bilhete = criarBilhete();
         if (bilhete == null) return;
 
-        cliente.comprarBilhete(bilhete);
-        double precoPago = cliente.calcularPrecoBilhete(bilhete, cliente.quantidade);
+        Compra compra = cliente.comprarBilhete(bilhete);
         IO.println("Compra realizada.");
-        IO.println(bilhete.gerarRelatorio(precoPago));
+        IO.println(compra.bilhete().gerarRelatorio(compra.valorPago()));
     }
 
     private String lerTexto(String mensagem) {

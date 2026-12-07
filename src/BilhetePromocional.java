@@ -1,3 +1,5 @@
+import java.time.LocalDate;
+
 public class BilhetePromocional extends BilheteRegular {
 
     @Override
@@ -6,8 +8,8 @@ public class BilhetePromocional extends BilheteRegular {
     }
 
     @Override
-    public double calcularPreco() {
-        return super.calcularPreco() * 0.8;
+    public double calcularPreco(LocalDate dataCompra) {
+        return super.calcularPreco(dataCompra) * 0.8;
     }
 
     @Override

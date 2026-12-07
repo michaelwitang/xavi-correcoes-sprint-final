@@ -1,18 +1,21 @@
-## Getting Started
+# XAVi | Prévia das correções da sprint final
 
-Welcome to the VS Code Java world. Here is a guideline to help you get started to write Java code in Visual Studio Code.
+Versão de revisão do projeto acadêmico XAVi, do Grupo 12. As quatro correções estão aplicadas sobre o código da `main` original no commit `f7a88e5`. Esta cópia é separada da entrega do grupo.
 
-## Folder Structure
+## O que mudou
 
-The workspace contains two folders by default, where:
+- O bilhete calcula o preço usando a data da compra.
+- A compra registra o valor efetivamente pago e o desconto é aplicado conforme o perfil do cliente.
+- Os relatórios consultam o histórico de compras e usam a data do último trecho quando o filtro é por chegada.
+- O recibo usa o valor da compra concluída, sem recalcular o desconto.
 
-- `src`: the folder to maintain sources
-- `lib`: the folder to maintain dependencies
+## Como rodar
 
-Meanwhile, the compiled output files will be generated in the `bin` folder by default.
+Use o JDK 25. Na pasta do projeto, execute:
 
-> If you want to customize the folder structure, open `.vscode/settings.json` and update the related settings there.
+```sh
+javac -encoding UTF-8 -d bin src/*.java
+java -cp bin XaviApp
+```
 
-## Dependency Management
-
-The `JAVA PROJECTS` view allows you to manage your dependencies. More details can be found [here](https://github.com/microsoft/vscode-java-dependency#manage-dependencies).
+No menu, a opção 6 faz a compra e a opção 7 abre os relatórios.

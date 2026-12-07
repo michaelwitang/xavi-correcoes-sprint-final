@@ -1,7 +1,9 @@
-//ia = antigravity (Neon) para corrigir os erros do meu ralatorio inicial e melhorar ele. 
+//ia = antigravity (Neon) para corrigir os erros do meu ralatorio inicial e melhorar ele.
 
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.stream.Collectors;
 public class Relatorios {
 
     private static final Locale LOCALE_BR = Locale.forLanguageTag("pt-BR");
+    private static final int PERCENTUAL_COMISSAO = 6;
 
     public <T> String relatorioOrdenado(
             Collection<T> dados,
@@ -41,20 +44,9 @@ public class Relatorios {
             .collect(Collectors.joining("\n---\n"));
     }
 
-    public <T> double totalizar(
-            Collection<T> dados,
-            Predicate<T> condicao,
-            Function<T, Double> extratora) {
-        if (dados == null) return 0.0;
-        return dados.stream()
-            .filter(d -> d != null && condicao.test(d))
-            .mapToDouble(extratora::apply)
-            .sum();
-    }
-
     public String top5ClientesMaiorGasto(Collection<Cliente> clientes) {
         Comparator<Cliente> porMaiorGasto = Comparator
-            .comparingDouble(Cliente::calcularTotalGasto).reversed()
+            .comparingLong(Cliente::totalGastoCentavos).reversed()
             .thenComparingInt(Cliente::responderNumeroRegistro);
 
         String corpo = relatorioOrdenado(clientes, porMaiorGasto, 5, Cliente::produzirRelatorio);
@@ -66,11 +58,8 @@ public class Relatorios {
     public String totalPorOrigem(Collection<Cliente> clientes, String cidadeOrigem) {
         if (cidadeOrigem == null || cidadeOrigem.isBlank()) return "Cidade inválida.";
         String origem = cidadeOrigem.trim().toUpperCase(Locale.ROOT);
-
-        Predicate<Bilhete> daOrigem = b -> b.responderOrigem().equalsIgnoreCase(origem);
-        double total = totalizar(bilhetesVendidos(clientes), daOrigem, Bilhete::calcularPreco);
-
-        return String.format(LOCALE_BR, "Origem: %s | Valor total vendido: R$ %.2f", origem, total);
+        long total = totalizar(comprasDosClientes(clientes), daOrigem(origem));
+        return "Origem: " + origem + " | Valor total vendido: " + dinheiro(total);
     }
 
     public String bilhetesChegandoEm(Collection<Cliente> clientes, String cidadeDestino, LocalDate dataChegada) {
@@ -78,11 +67,10 @@ public class Relatorios {
             return "Cidade ou data inválida.";
         }
         String destino = cidadeDestino.trim().toUpperCase(Locale.ROOT);
+        Predicate<Compra> chegando = compra -> compra.bilhete().responderDestino().equalsIgnoreCase(destino)
+            && dataChegada.equals(compra.bilhete().responderDataChegada());
 
-        Predicate<Bilhete> chegando = b -> b.responderDestino().equalsIgnoreCase(destino)
-            && dataChegada.equals(b.voos.getLast().getData());
-
-        String corpo = relatorioFiltrado(bilhetesVendidos(clientes), chegando, Bilhete::gerarRelatorio);
+        String corpo = relatorioFiltrado(comprasDosClientes(clientes), chegando, this::formatarCompra);
         return corpo.isEmpty()
             ? "Nenhum bilhete chegando em " + destino + " na data " + dataChegada + "."
             : "== Bilhetes chegando em " + destino + " em " + dataChegada + " ==\n" + corpo;
@@ -91,23 +79,44 @@ public class Relatorios {
     public String compararVendasEntreDatas(Collection<Cliente> clientes, LocalDate data1, LocalDate data2) {
         if (data1 == null || data2 == null) return "Datas inválidas.";
 
-        List<Bilhete> bilhetes = bilhetesVendidos(clientes);
-        double total1 = totalizar(bilhetes, b -> data1.equals(LocalDate.parse(b.responderData())), Bilhete::calcularPreco);
-        double total2 = totalizar(bilhetes, b -> data2.equals(LocalDate.parse(b.responderData())), Bilhete::calcularPreco);
-
-        String resultado = Math.abs(total1 - total2) < 0.005
+        List<Compra> compras = comprasDosClientes(clientes);
+        long total1 = totalizar(compras, compra -> data1.equals(compra.dataCompra()));
+        long total2 = totalizar(compras, compra -> data2.equals(compra.dataCompra()));
+        String resultado = total1 == total2
             ? "Empate entre as duas datas."
             : "Maior valor vendido: " + (total1 > total2 ? data1 : data2) + ".";
 
-        return String.format(
-            LOCALE_BR,
-            "Data %s: R$ %.2f%nData %s: R$ %.2f%n%s",
-            data1, total1, data2, total2, resultado
-        );
+        return "Data " + data1 + ": " + dinheiro(total1) + "\n"
+            + "Data " + data2 + ": " + dinheiro(total2) + "\n" + resultado;
+    }
+
+    public String relatorioCliente(Cliente cliente) {
+        if (cliente == null) return "Cliente não encontrado.";
+        String compras = relatorioFiltrado(cliente.getCompras(), compra -> true, this::formatarCompra);
+        return cliente.produzirRelatorio() + "\n"
+            + (compras.isEmpty() ? "Nenhum bilhete comprado." : compras);
+    }
+
+    public String bilhetesVendidosPorOrigem(Collection<Cliente> clientes, String cidadeOrigem) {
+        if (cidadeOrigem == null || cidadeOrigem.isBlank()) return "Cidade inválida.";
+        String origem = cidadeOrigem.trim().toUpperCase(Locale.ROOT);
+        String corpo = relatorioFiltrado(comprasDosClientes(clientes), daOrigem(origem), this::formatarCompra);
+        return corpo.isEmpty()
+            ? "Nenhum bilhete vendido a partir de " + origem + "."
+            : "== Bilhetes vendidos a partir de " + origem + " ==\n" + corpo;
+    }
+
+    public String arrecadacaoEComissao(Collection<Cliente> clientes) {
+        long arrecadado = totalizar(comprasDosClientes(clientes), compra -> true);
+        long comissao = arrecadado / 100 * PERCENTUAL_COMISSAO
+            + (arrecadado % 100 * PERCENTUAL_COMISSAO + 50) / 100;
+        return "Total arrecadado: " + dinheiro(arrecadado) + "\n"
+            + "Comissão (" + PERCENTUAL_COMISSAO + "%): " + dinheiro(comissao);
     }
 
     public void menuRelatorios(Map<Integer, Cliente> clientes, Scanner scanner) {
-        Collection<Cliente> lista = clientes == null ? List.of() : clientes.values();
+        Map<Integer, Cliente> cadastrados = clientes == null ? Map.of() : clientes;
+        Collection<Cliente> lista = cadastrados.values();
         int opcao = -1;
         do {
             System.out.println("\n== Relatórios XAVi ==");
@@ -115,6 +124,9 @@ public class Relatorios {
             System.out.println("2 - Valor total de bilhetes por cidade de origem");
             System.out.println("3 - Bilhetes chegando a uma cidade em uma data");
             System.out.println("4 - Comparar valor vendido entre duas datas");
+            System.out.println("5 - Dados e bilhetes de um cliente");
+            System.out.println("6 - Listar bilhetes vendidos por cidade de origem");
+            System.out.println("7 - Arrecadação e comissão da agência");
             System.out.println("0 - Voltar");
             System.out.print("Escolha uma opção: ");
             if (!scanner.hasNextLine()) return;
@@ -131,9 +143,16 @@ public class Relatorios {
                     ));
                     case 4 -> System.out.println(compararVendasEntreDatas(
                         lista,
-                        lerData(scanner, "Primeira data (AAAA-MM-DD): "),
-                        lerData(scanner, "Segunda data (AAAA-MM-DD): ")
+                        lerData(scanner, "Primeira data de compra (AAAA-MM-DD): "),
+                        lerData(scanner, "Segunda data de compra (AAAA-MM-DD): ")
                     ));
+                    case 5 -> {
+                        System.out.print("Registro do cliente: ");
+                        int registro = Integer.parseInt(scanner.nextLine().trim());
+                        System.out.println(relatorioCliente(cadastrados.get(registro)));
+                    }
+                    case 6 -> System.out.println(bilhetesVendidosPorOrigem(lista, escolherCidade(scanner, "Origem")));
+                    case 7 -> System.out.println(arrecadacaoEComissao(lista));
                     case 0 -> System.out.println("Voltando ao menu principal...");
                     default -> System.out.println("Opção inválida.");
                 }
@@ -143,13 +162,35 @@ public class Relatorios {
         } while (opcao != 0);
     }
 
-    private List<Bilhete> bilhetesVendidos(Collection<Cliente> clientes) {
-        if (clientes == null) return List.of();
-        return clientes.stream()
-            .filter(c -> c != null && c.bilhetes != null)
-            .flatMap(c -> c.bilhetes.stream())
-            .filter(b -> b != null && !b.voos.isEmpty())
-            .toList();
+    private List<Compra> comprasDosClientes(Collection<Cliente> clientes) {
+        List<Compra> compras = new ArrayList<>();
+        if (clientes != null) {
+            for (Cliente cliente : clientes) {
+                if (cliente != null) compras.addAll(cliente.getCompras());
+            }
+        }
+        return compras;
+    }
+
+    private long totalizar(List<Compra> compras, Predicate<Compra> condicao) {
+        long total = 0;
+        for (Compra compra : compras) {
+            if (condicao.test(compra)) total += compra.centavosPagos();
+        }
+        return total;
+    }
+
+    private Predicate<Compra> daOrigem(String origem) {
+        return compra -> compra.bilhete().responderOrigem().equalsIgnoreCase(origem);
+    }
+
+    private String formatarCompra(Compra compra) {
+        return "Data da compra: " + compra.dataCompra() + "\n"
+            + compra.bilhete().gerarRelatorio(compra.valorPago());
+    }
+
+    private String dinheiro(long centavos) {
+        return String.format(LOCALE_BR, "R$ %.2f", BigDecimal.valueOf(centavos, 2));
     }
 
     private String escolherCidade(Scanner scanner, String rotulo) {

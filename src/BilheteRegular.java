@@ -4,18 +4,16 @@ import java.time.temporal.ChronoUnit;
 public class BilheteRegular extends Bilhete{
 
     @Override
-    public double calcularPreco() {
+    public double calcularPreco(LocalDate dataCompra) {
 
         double total = 0;
-
-        LocalDate hoje = LocalDate.now();
 
         for (Voo v : voos) {
 
             double preco = v.getPrecoBase();
 
             long dias = ChronoUnit.DAYS.between(
-                hoje, v.getData()
+                dataCompra, v.getData()
             );
 
             if (dias >= 120) {

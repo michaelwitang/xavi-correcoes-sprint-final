@@ -1,33 +1,16 @@
-import java.time.LocalDate;
+public class Parente extends Cliente {
 
-public class Parente extends Cliente implements IPerfil {
+    private final Funcionario familiar;
 
-    private static final double DESCONTO = 0.75;
-    private static final int LIMITE_POR_ANO = 2;
-
-    private final Cliente familiar;
-
-    public Parente(String nome, String sobrenome, int numeroRegistro, Cliente familiar) {
-        super(nome, sobrenome, numeroRegistro);
+    public Parente(String nome, String sobrenome, int numeroRegistro, Funcionario familiar) {
+        super(nome, sobrenome, numeroRegistro, new PerfilParente());
         if (familiar == null) {
-            throw new IllegalArgumentException("Parente precisa de um funcionario.");
+            throw new IllegalArgumentException("Parente precisa de um funcionário.");
         }
         this.familiar = familiar;
-
-        this.perfil = this;
     }
 
-    public Cliente getFamiliar() {
+    public Funcionario getFamiliar() {
         return familiar;
-    }
-
-    @Override
-    public double calcularDesconto(Cliente cliente, LocalDate dataCompra) {
-        int comprados = cliente.contarBilhetesNoAno(dataCompra.getYear());
-
-        if (comprados < LIMITE_POR_ANO) {
-            return DESCONTO;
-        }
-        return 0;
     }
 }

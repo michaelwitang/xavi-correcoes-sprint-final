@@ -1,5 +1,6 @@
 //ia = copilot para corrigir os erros 
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,6 +57,10 @@ public class Bilhete {
     }
 
     public double calcularPreco() {
+        return calcularPreco(LocalDate.now());
+    }
+
+    public double calcularPreco(LocalDate dataCompra) {
         double total = 0;
         for (Voo v : voos) {
 
@@ -64,10 +69,6 @@ public class Bilhete {
             total += v.getPrecoBase();
         }
         return total;
-    }
-
-    public double calcularPrecoComDesconto(double percentual) {
-        return calcularPreco() * (1 - percentual / 100);
     }
 
     public String responderOrigem() {
@@ -83,6 +84,10 @@ public class Bilhete {
         // A data é LocalDate em Voo; toString() a transforma em texto.
 
         return voos.get(0).getData().toString();
+    }
+
+    public LocalDate responderDataChegada() {
+        return ultimoVoo().getData();
     }
 
     public String gerarRelatorio() {

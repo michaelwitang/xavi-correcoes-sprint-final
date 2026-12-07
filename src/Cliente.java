@@ -1,82 +1,83 @@
-import java.util.List;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.List;
 
 public class Cliente {
 
-    String nome;
-    String sobrenome;
-    int numeroRegistro;
-    int quantidade = 0;
-    double total = 0;
-    List<Bilhete> bilhetes = new ArrayList<>();
-    List<LocalDate> datasCompra = new ArrayList<>();
-    List<Double> descontos = new ArrayList<>();
-    IPerfil perfil;
+    private final String nome;
+    private final String sobrenome;
+    private final int numeroRegistro;
+    private final IPerfil perfil;
+    private final List<Compra> compras = new ArrayList<>();
 
-    public Cliente(String nome, String sobrenome, int numeroRegistro){
-        this.nome = nome;
-        this.sobrenome = sobrenome;
-        this.numeroRegistro = numeroRegistro;
+    public Cliente(String nome, String sobrenome, int numeroRegistro) {
+        this(nome, sobrenome, numeroRegistro, new PerfilRegular());
     }
-    
-    public Cliente(String nome, String sobrenome, int numeroRegistro, IPerfil perfil){
+
+    public Cliente(String nome, String sobrenome, int numeroRegistro, IPerfil perfil) {
         this.nome = nome;
         this.sobrenome = sobrenome;
         this.numeroRegistro = numeroRegistro;
         this.perfil = perfil;
     }
 
-    public void comprarBilhete(Bilhete bilhete){
-        if (bilhete == null) throw new IllegalArgumentException("Bilhete inválido.");
-        bilhete.confirmarVenda();
-
-        double desconto = 0;
-        if (perfil != null) {
-            desconto = perfil.calcularDesconto(this, LocalDate.now());
-        }
-
-        bilhetes.add(bilhete);
-        datasCompra.add(LocalDate.now());
-        descontos.add(desconto);
-        quantidade = bilhetes.size();
+    public Compra comprarBilhete(Bilhete bilhete) {
+        return comprarBilhete(bilhete, LocalDate.now());
     }
 
-    public int contarBilhetesNoAno(int ano){
-        int contador = 0;
-        for (int i = 0; i < datasCompra.size(); i++) {
-            if (datasCompra.get(i).getYear() == ano) {
-                contador++;
+    Compra comprarBilhete(Bilhete bilhete, LocalDate dataCompra) {
+        if (bilhete == null) {
+            throw new IllegalArgumentException("Bilhete inválido.");
+        }
+
+        double preco = bilhete.calcularPreco(dataCompra);
+        double desconto = perfil.calcularDesconto(this, dataCompra);
+        long centavosPagos = Math.round(preco * (1 - desconto) * 100);
+        Compra compra = new Compra(bilhete, dataCompra, centavosPagos);
+
+        bilhete.confirmarVenda();
+        compras.add(compra);
+        return compra;
+    }
+
+    public List<Compra> getCompras() {
+        return List.copyOf(compras);
+    }
+
+    public int quantidadeCompras() {
+        return compras.size();
+    }
+
+    public int contarBilhetesNoAno(int ano) {
+        int quantidade = 0;
+        for (Compra compra : compras) {
+            if (compra.dataCompra().getYear() == ano) {
+                quantidade++;
             }
         }
-        return contador;
+        return quantidade;
     }
 
-    public double calcularTotalGasto(){
-        total = 0;
-        for (int i = 0; i < bilhetes.size(); i++){
-            total += calcularPrecoBilhete(bilhetes.get(i), i + 1);
+    public long totalGastoCentavos() {
+        long total = 0;
+        for (Compra compra : compras) {
+            total += compra.centavosPagos();
         }
         return total;
     }
 
-    protected double calcularPrecoBilhete(Bilhete bilhete, int numeroBilhete){
-        if (numeroBilhete % 5 == 0){
-            return bilhete.calcularPrecoComDesconto(13);
-        }
-        return bilhete.calcularPreco();
+    public double calcularTotalGasto() {
+        return totalGastoCentavos() / 100.0;
     }
 
-    public String produzirRelatorio(){
-        String relatorio = "Cliente: " + nome + " " + sobrenome + 
-            "\nRegistro: " + numeroRegistro + 
-            "\nBilhetes comprados: " + quantidade +
-            "\nTotal gasto: R$" + calcularTotalGasto();
-
-        return relatorio;
+    public String produzirRelatorio() {
+        return "Cliente: " + nome + " " + sobrenome
+                + "\nRegistro: " + numeroRegistro
+                + "\nBilhetes comprados: " + quantidadeCompras()
+                + "\nTotal gasto: R$ " + String.format("%.2f", calcularTotalGasto());
     }
 
-    public int responderNumeroRegistro(){
+    public int responderNumeroRegistro() {
         return numeroRegistro;
     }
 }
