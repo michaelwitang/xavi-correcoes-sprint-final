@@ -1,34 +1,26 @@
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
-public class BilheteRegular extends Bilhete{
+public class BilheteRegular extends Bilhete {
 
     @Override
-    public double calcularPreco(LocalDate dataCompra) {
-
-        double total = 0;
-
-        for (Voo v : voos) {
-
-            double preco = v.getPrecoBase();
-
-            long dias = ChronoUnit.DAYS.between(
-                dataCompra, v.getData()
-            );
-
-            if (dias >= 120) {
-                preco *= 0.92;
-
-            } else if (dias >= 90) {
-                preco *= 0.95;
-
-            } else if (dias < 7) {
-                preco *= 1.1;
-            }
-
-            total += preco;
+    BigDecimal calcularPrecoExato(LocalDate dataCompra) {
+        BigDecimal preco = super.calcularPrecoExato(dataCompra);
+        if (voos.isEmpty()) {
+            return preco;
         }
 
-        return total;
+        long dias = ChronoUnit.DAYS.between(dataCompra, voos.get(0).getData());
+        if (dias >= 120) {
+            return preco.multiply(new BigDecimal("0.92"));
+        }
+        if (dias >= 90) {
+            return preco.multiply(new BigDecimal("0.95"));
+        }
+        if (dias < 7) {
+            return preco.multiply(new BigDecimal("1.10"));
+        }
+        return preco;
     }
 }

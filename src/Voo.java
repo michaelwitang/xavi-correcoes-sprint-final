@@ -1,16 +1,18 @@
 import java.time.LocalDate;
 
 public class Voo {
+    private static final int CAPACIDADE = 150;
+
     private double precoBase;
     private boolean disponivel;
-    private boolean vendido;
+    private int assentosVendidos;
     private LocalDate data;
     private Rota rota;
 
     public Voo(double precoBase, boolean disponivel, boolean vendido, LocalDate data, Rota rota){
         this.precoBase = precoBase;
         this.disponivel = disponivel;
-        this.vendido = vendido;
+        this.assentosVendidos = vendido ? CAPACIDADE : 0;
         this.data = data;
         this.rota = rota;
     }
@@ -19,12 +21,23 @@ public class Voo {
         return precoBase;
     }
 
+    public int getAssentosDisponiveis() {
+        return disponivel ? CAPACIDADE - assentosVendidos : 0;
+    }
+
     public boolean verificarDisponibilidade(){
-        return disponivel && !vendido;
+        return getAssentosDisponiveis() > 0;
     }
 
     public void registrarVenda(){
-        this.vendido = true;
+        if (!verificarDisponibilidade()) {
+            throw new IllegalStateException("Voo sem assentos disponíveis.");
+        }
+        assentosVendidos++;
+    }
+
+    public String getCodigo() {
+        return "XAV" + rota.getCodigo();
     }
 
     public String getOrigem(){

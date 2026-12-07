@@ -1,6 +1,9 @@
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 public class Cliente {
 
@@ -30,18 +33,32 @@ public class Cliente {
             throw new IllegalArgumentException("Bilhete inválido.");
         }
 
-        double preco = bilhete.calcularPreco(dataCompra);
-        double desconto = perfil.calcularDesconto(this, dataCompra);
-        long centavosPagos = Math.round(preco * (1 - desconto) * 100);
+        if (dataCompra == null) {
+            throw new IllegalArgumentException("Data da compra inválida.");
+        }
+
+        BigDecimal preco = bilhete.calcularPrecoExato(dataCompra);
+        BigDecimal desconto = BigDecimal.valueOf(perfil.calcularDesconto(this, dataCompra));
+        BigDecimal valorPago = preco.multiply(BigDecimal.ONE.subtract(desconto));
+        long centavosPagos;
+        try {
+            centavosPagos = valorPago.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("Valor da compra fora do limite.", e);
+        }
         Compra compra = new Compra(bilhete, dataCompra, centavosPagos);
 
-        bilhete.confirmarVenda();
+        bilhete.confirmarVenda(dataCompra);
         compras.add(compra);
         return compra;
     }
 
     public List<Compra> getCompras() {
         return List.copyOf(compras);
+    }
+
+    Stream<Compra> fluxoDeCompras() {
+        return compras.stream();
     }
 
     public int quantidadeCompras() {
@@ -71,10 +88,14 @@ public class Cliente {
     }
 
     public String produzirRelatorio() {
+        return produzirRelatorio(totalGastoCentavos());
+    }
+
+    String produzirRelatorio(long totalCentavos) {
         return "Cliente: " + nome + " " + sobrenome
                 + "\nRegistro: " + numeroRegistro
                 + "\nBilhetes comprados: " + quantidadeCompras()
-                + "\nTotal gasto: R$ " + String.format("%.2f", calcularTotalGasto());
+                + "\nTotal gasto: R$ " + String.format("%.2f", totalCentavos / 100.0);
     }
 
     public int responderNumeroRegistro() {

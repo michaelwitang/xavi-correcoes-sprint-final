@@ -7,7 +7,11 @@ public class Rota{
     }
 
     public Rota(Cidades origem, Cidades destino) {
-        rota(origem.codigo() * 100 + destino.codigo(), origem.name(), destino.name());
+        rota(codigoPara(origem, destino), origem.name(), destino.name());
+    }
+
+    public static int codigoPara(Cidades origem, Cidades destino) {
+        return origem.codigo() * 100 + destino.codigo();
     }
 
     public int getCodigo() {
@@ -20,7 +24,7 @@ public class Rota{
         return this.destino;
     }
     
-    public void rota(int codigo, String origem, String destino){
+    public final void rota(int codigo, String origem, String destino){
         this.codigo = codigo;
         this.origem = origem;
         this.destino = destino;

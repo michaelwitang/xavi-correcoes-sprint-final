@@ -1,5 +1,6 @@
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -10,7 +11,8 @@ import java.util.Scanner;
 
 public class XaviApp{
 
-    Map<Integer, Voo> voos;
+    private static final int DIAS_GERADOR = 50;
+    private CatalogoVoos catalogo;
     Map<Integer, Cliente> clientes;
     Map<Integer, Rota> rotas;
     private final Scanner scanner = new Scanner(System.in);
@@ -19,7 +21,7 @@ public class XaviApp{
     int menuPrincipal(){
         System.out.println("== Menu Principal ==");
         System.out.println("1 - Procurar voo");
-        System.out.println("2 - Gerar rotas");
+        System.out.println("2 - Listar rotas");
         System.out.println("3 - Cadastrar cliente");
         System.out.println("4 - Criar bilhete");
         System.out.println("9 - Simular geração de bilhetes");
@@ -34,108 +36,75 @@ public class XaviApp{
     }
 
     Voo procurarVoo(){
-        String origem = lerTexto("Origem (ex.: SAO_PAULO): ");
-        String destino = lerTexto("Destino (ex.: RIO_DE_JANEIRO): ");
-        LocalDate data = LocalDate.parse(lerTexto("Data (AAAA-MM-DD): "));
-
-        for (Voo voo : voos.values()) {
-            if (vooDisponivelPara(voo, origem, data)
-                    && voo.getDestino().equalsIgnoreCase(destino)) {
-                return voo;
-            }
-        }
-        return null;
+        Consulta consulta = lerConsulta();
+        List<Voo> encontrados = catalogo.procurar(consulta.origem(), consulta.destino(), consulta.data());
+        return escolherVoo(encontrados);
     }
 
-    private boolean vooDisponivelPara(Voo voo, String origem, LocalDate data) {
-        return voo.verificarDisponibilidade()
-                && voo.getOrigem().equalsIgnoreCase(origem)
-                && voo.getData().equals(data);
+    Voo procurarBilhete(Bilhete bilhete) {
+        return escolherVoo(catalogo.conexoesPara(bilhete));
     }
 
-    Voo procurarBilhete(String cidade, LocalDate data) {
-        return procurarBilhete(cidade, data, null);
-    }
-
-    private Voo procurarBilhete(String cidade, LocalDate data, Bilhete bilhete) {
-        List<Voo> compativeis = new ArrayList<>();
-
-        for (Voo voo : voos.values()) {
-            if (vooDisponivelPara(voo, cidade, data)
-                    && (bilhete == null || !bilhete.contemVoo(voo))) {
-                compativeis.add(voo);
-            }
-        }
-
-        if (compativeis.isEmpty()) {
-            IO.println("Nenhum voo compatível para " + cidade + " em " + data);
+    private Voo escolherVoo(List<Voo> encontrados) {
+        if (encontrados.isEmpty()) {
+            IO.println("Nenhum voo compatível.");
             return null;
         }
-
-        IO.println("Voos saindo de " + cidade + " em " + data + ":");
-        for (int i = 0; i < compativeis.size(); i++) {
-            Voo voo = compativeis.get(i);
-            int numero = i + 1;
-
-            IO.println(numero + " - " + voo.getOrigem() + " -> " + voo.getDestino() + " | " + voo.getData() + " | R$ " + voo.getPrecoBase());
+        for (int i = 0; i < encontrados.size(); i++) {
+            IO.println((i + 1) + " - " + descreverVoo(encontrados.get(i)));
         }
-        IO.println("0 - Encerrar bilhete");
 
-        Voo escolhido = null;
+        int opcao = escolherOpcao(encontrados.size());
+        return opcao == 0 ? null : encontrados.get(opcao - 1);
+    }
 
-        while (escolhido == null) {
-            IO.print("Escolha o voo: ");
-            if (!scanner.hasNextLine()) {
-                return null;
-            }
+    private String descreverVoo(Voo voo) {
+        return voo.getCodigo() + " | " + voo.getOrigem() + " -> " + voo.getDestino()
+                + " | " + voo.getData() + " | R$ " + voo.getPrecoBase()
+                + " | Vagas: " + voo.getAssentosDisponiveis();
+    }
 
-            String texto = scanner.nextLine().trim();
-
+    private int escolherOpcao(int quantidade) {
+        IO.println("0 - Voltar");
+        while (true) {
             try {
-                int opcao = Integer.parseInt(texto);
-
-                if (opcao == 0) {
-                    return null;
-                }
-
-                if (opcao < 1 || opcao > compativeis.size()) {
-                    IO.println("Opção inválida.");
-                }
-
-                if (opcao >= 1 && opcao <= compativeis.size()) {
-                    int indice = opcao - 1;
-                    escolhido = compativeis.get(indice);
+                int opcao = Integer.parseInt(lerTexto("Escolha uma opção: "));
+                if (opcao >= 0 && opcao <= quantidade) {
+                    return opcao;
                 }
             } catch (NumberFormatException e) {
                 IO.println("Digite o número de uma opção.");
+                continue;
             }
+            IO.println("Opção inválida.");
         }
-
-        return escolhido;
     }
-    // pedi ajuda para o copilot em relação ao valor fixo
-    Map<Integer, Voo> gerarVoos(){
-        Random sorteio = new Random();
+
+    private record Consulta(String origem, String destino, LocalDate data) {}
+
+    private Consulta lerConsulta() {
+        String origem = lerTexto("Origem (ex.: SAO_PAULO): ");
+        String destino = lerTexto("Destino (ex.: RIO_DE_JANEIRO): ");
+        return new Consulta(origem, destino, lerDataDoVoo());
+    }
+
+    private LocalDate lerDataDoVoo() {
+        LocalDate data = LocalDate.parse(lerTexto("Data (AAAA-MM-DD): "));
         LocalDate hoje = LocalDate.now();
-        for (Rota rota : rotas.values()) {
-
-            // Repete para os próximos 50 dias.
-            for (int dia = 0; dia < 50; dia++) {
-
-                // Verifica se o voo será criado: 80% de chance.
-                if (sorteio.nextDouble() < 0.80) {
-
-                    // Calcula a data somando a quantidade de dias.
-                    LocalDate data = hoje.plusDays(dia);
-
-                    // Define um preço base fixo para o voo.
-                    double precoBase = 300.0;
-                    Voo voo = new Voo(precoBase, true, false, data, rota);
-                    voos.put(voo.hashCode(), voo);
-                }
-            }
+        if (data.isBefore(hoje) || !data.isBefore(hoje.plusMonths(12))) {
+            throw new IllegalArgumentException("A data do voo deve estar nos próximos 12 meses.");
         }
-        return voos;
+        return data;
+    }
+
+    void gerarVoos(){
+        LocalDate hoje = LocalDate.now();
+        Random sorteio = new Random();
+        catalogo.gerar(rotas.values(), hoje, DIAS_GERADOR, sorteio);
+
+        LocalDate inicio = hoje.plusDays(DIAS_GERADOR);
+        int diasRestantes = (int) ChronoUnit.DAYS.between(inicio, hoje.plusMonths(12));
+        catalogo.gerar(rotas.values(), inicio, diasRestantes, sorteio);
     }
 
     Map<Integer, Rota> gerarRotas(){
@@ -206,32 +175,54 @@ public class XaviApp{
             return null;
         }
 
-        String continuar = "s";
-        while (continuar.equalsIgnoreCase("s") && bilhete.aceitaMaisVoos()) {
-            Voo anterior = bilhete.ultimoVoo();
-            Voo voo;
-            if (anterior == null) {
-                voo = procurarVoo();
-                if (voo == null) {
-                    IO.println("Voo não encontrado!");
-                }
-            } else {
-                voo = procurarBilhete(anterior.getDestino(), anterior.getData(), bilhete);
-                if (voo == null) {
-                    break;
-                }
-            }
+        IO.println("1 - Buscar itinerário até o destino final");
+        IO.println("2 - Montar bilhete trecho a trecho");
+        return switch (escolherOpcao(2)) {
+            case 1 -> montarPorItinerario(bilhete);
+            case 2 -> montarPorTrechos(bilhete);
+            default -> null;
+        };
+    }
 
-            if (voo != null) {
-                bilhete.incluirVoo(voo);
-            }
-            if (bilhete.aceitaMaisVoos()) {
-                continuar = lerTexto("Deseja adicionar outro? (s/n): ");
+    private Bilhete montarPorItinerario(Bilhete bilhete) {
+        Consulta consulta = lerConsulta();
+        List<List<Voo>> itinerarios = catalogo.itinerarios(
+                consulta.origem(), consulta.destino(), consulta.data(), bilhete.limiteDeVoos());
+
+        if (itinerarios.isEmpty()) {
+            IO.println("Nenhum itinerário encontrado.");
+            return null;
+        }
+        for (int i = 0; i < itinerarios.size(); i++) {
+            IO.println((i + 1) + " - Itinerário");
+            for (Voo voo : itinerarios.get(i)) {
+                IO.println("    " + descreverVoo(voo));
             }
         }
-
-        if (bilhete.ultimoVoo() == null) {
+        int opcao = escolherOpcao(itinerarios.size());
+        if (opcao == 0) {
             return null;
+        }
+
+        for (Voo voo : itinerarios.get(opcao - 1)) {
+            bilhete.incluirVoo(voo);
+        }
+        return bilhete;
+    }
+
+    private Bilhete montarPorTrechos(Bilhete bilhete) {
+        Voo voo = procurarVoo();
+        if (voo == null) {
+            return null;
+        }
+        bilhete.incluirVoo(voo);
+
+        while (bilhete.aceitaMaisVoos() && lerTexto("Deseja adicionar outro? (s/n): ").equalsIgnoreCase("s")) {
+            Voo conexao = procurarBilhete(bilhete);
+            if (conexao == null) {
+                break;
+            }
+            bilhete.incluirVoo(conexao);
         }
         return bilhete;
     }
@@ -245,15 +236,15 @@ public class XaviApp{
             IO.println((i + 1) + " - " + rota.getOrigem() + " -> " + rota.getDestino());
         }
 
-        int opcao = Integer.parseInt(lerTexto("Escolha a rota: "));
-        if (opcao < 1 || opcao > rotas.size()) return null;
+        int opcao = escolherOpcao(rotas.size());
+        if (opcao == 0) return null;
 
         double preco = Double.parseDouble(lerTexto("Preço: ").replace(",", "."));
         if (!Double.isFinite(preco) || preco <= 0) return null;
 
-        LocalDate data = LocalDate.parse(lerTexto("Data (AAAA-MM-DD): "));
+        LocalDate data = lerDataDoVoo();
         Voo voo = new Voo(preco, true, false, data, rotas.get(opcao - 1));
-        voos.put(voo.hashCode(), voo);
+        catalogo.adicionar(voo);
         return voo;
     }
 
@@ -279,56 +270,17 @@ public class XaviApp{
     }
 
     void config() {
-        voos = new HashMap<>();
+        catalogo = new CatalogoVoos();
         clientes = new HashMap<>();
         rotas = gerarRotas();
         gerarVoos();
 
-        LocalDate data = LocalDate.of(2026,12,12);
         Cliente cliente = new Cliente("Joao", "Joao", 1);
         clientes.put(cliente.responderNumeroRegistro(), cliente);
-
-        Rota bhsp = rotas.get(Cidades.BELO_HORIZONTE.codigo()*100 + Cidades.SAO_PAULO.codigo());
-        Rota parj = rotas.get(Cidades.PORTO_ALEGRE.codigo()*100 + Cidades.RIO_DE_JANEIRO.codigo());
-
-        Voo voo = new Voo(800, true, false, data, bhsp);
-        voos.put(voo.hashCode(), voo);
-        voo = new Voo(500, true, false, data, parj);
-        voos.put(voo.hashCode(), voo);
     }
 
-     List<Bilhete> gerarBilhetes(){  
-        Cidades[] cidades = Cidades.values();
-        if (rotas == null) rotas = gerarRotas();
-        List<Bilhete> bilhetes = new ArrayList<>();
-
-        for (int i = 0; i < 1000; i++) {
-            int qtdVoos;
-            if (i < 500) qtdVoos = 1;
-            else if (i < 800) qtdVoos = 2;
-            else if (i < 900) qtdVoos = 3;
-            else qtdVoos = 4;
-
-            Bilhete bilhete = new Bilhete();
-            Cidades origem = cidades[(int) (Math.random() * cidades.length)];
-            LocalDate data = LocalDate.now().plusDays(1 + (int) (Math.random() * 365));
-
-            for (int j = 0; j < qtdVoos; j++) {
-                Cidades destino = cidades[(int) (Math.random() * cidades.length)];
-                while (destino == origem) {
-                    destino = cidades[(int) (Math.random() * cidades.length)];
-                }
-
-                Rota rota = rotas.get(origem.codigo() * 100 + destino.codigo());
-                double preco = 200 + (int) (Math.random() * 1800);
-                bilhete.incluirVoo(new Voo(preco, true, false, data, rota));
-
-                origem = destino;
-                data = data.plusDays((int) (Math.random() * 4));
-            }
-            bilhetes.add(bilhete);
-        }
-        return bilhetes;
+    List<Bilhete> gerarBilhetes(){
+        return GeradorBilhetes.gerar(rotas, LocalDate.now(), new Random());
     }
 
     void main(){            //aluno 2
@@ -340,12 +292,9 @@ public class XaviApp{
                 switch (opcao) {
                     case 1 -> {
                         Voo voo = procurarVoo();
-                        IO.println(voo == null ? "Voo não encontrado!"
-                                : voo.getOrigem() + " -> " + voo.getDestino()
-                                + " | " + voo.getData() + " | R$ " + voo.getPrecoBase());
+                        if (voo != null) IO.println(descreverVoo(voo));
                     }
                     case 2 -> {
-                        rotas = gerarRotas();
                         for (Rota rota : rotas.values()) {
                             IO.println(rota.getOrigem() + " -> " + rota.getDestino());
                         }

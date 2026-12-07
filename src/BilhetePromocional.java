@@ -1,15 +1,16 @@
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class BilhetePromocional extends BilheteRegular {
 
     @Override
-    public boolean aceitaMaisVoos() {
-        return voos.size() < 2;
+    int limiteDeVoos() {
+        return 2;
     }
 
     @Override
-    public double calcularPreco(LocalDate dataCompra) {
-        return super.calcularPreco(dataCompra) * 0.8;
+    BigDecimal calcularPrecoExato(LocalDate dataCompra) {
+        return super.calcularPrecoExato(dataCompra).multiply(new BigDecimal("0.80"));
     }
 
     @Override
